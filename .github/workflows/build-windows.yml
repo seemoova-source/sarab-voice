@@ -25,7 +25,7 @@ jobs:
           pip install --prefer-binary "numpy<2" soundfile scipy
           pip install --prefer-binary "torch==2.5.1" "torchaudio==2.5.1" --index-url https://download.pytorch.org/whl/cpu
           pip install --prefer-binary --ignore-requires-python coqui-tts
-          pip install --prefer-binary "transformers>=4.57,<5" huggingface_hub pyinstaller
+          pip install --prefer-binary "transformers>=4.57,<5" "huggingface_hub<1.0" six pyinstaller
           python -c "import numpy, torch, TTS; print('deps ok', numpy.__version__, torch.__version__)"
 
       - name: build exe
@@ -39,14 +39,15 @@ jobs:
       - name: smoke test
         shell: pwsh
         run: |
-          .\dist\Sarab.exe --selftest
-          Start-Sleep -Seconds 5
-          $f = Join-Path $env:TEMP "sarab_selftest.txt"
-          if (!(Test-Path $f)) { Write-Error "no selftest output"; exit 1 }
+          $p = Start-Process -FilePath ".\dist\Sarab.exe" -ArgumentList "--selftest" -Wait -PassThru -RedirectStandardOutput "selftest_out.txt" -RedirectStandardError "selftest_err.txt"
+          Write-Host "exitcode: $($p.ExitCode)"
+          Get-Content selftest_out.txt, selftest_err.txt -ErrorAction SilentlyContinue
+          $f = ".\sarab_selftest.txt"
+          if (!(Test-Path $f)) { Write-Error "no selftest file"; exit 1 }
           $r = Get-Content $f -Raw
           Write-Host "RESULT: $r"
           if ($r -notmatch "PASS") { exit 1 }
-          $size = (Get-Item .\dist\Sarab.exe).Length / 1MB
+          $size = (Get-Item ".\dist\Sarab.exe").Length / 1MB
           Write-Host ("EXE SIZE MB: {0:N0}" -f $size)
 
       - uses: actions/upload-artifact@v4

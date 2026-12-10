@@ -145,6 +145,11 @@ def selftest() -> int:
         print("deps FAILED", e); ok = False
     msg = "SELFTEST " + ("PASS" if ok else "FAIL")
     print(msg)
+    for d in (os.getcwd(),):
+        try:
+            pathlib.Path(d, "sarab_selftest.txt").write_text(msg, encoding="utf-8")
+        except Exception:
+            pass
     try:
         import tempfile
         pathlib.Path(tempfile.gettempdir(), "sarab_selftest.txt").write_text(msg, encoding="utf-8")
