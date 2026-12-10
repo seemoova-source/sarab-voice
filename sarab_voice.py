@@ -1,10 +1,13 @@
 # -*- coding: utf-8 -*-
 """سَراب — توليد صوت عربي بصوتك على جهازك (بدون كارت شاشة)."""
-import argparse, json, os, sys, time, wave, pathlib
+import argparse, json, os, re, sys, time, wave, pathlib
 
 APP = "Sarab"
 MODEL_REPO = "KickItLikeShika/NileTTS-XTTS"
 SAMPLE_RATE = 24000
+MAX_TOKENS = 300          # الحد الآمن (الموديل بيرفض أكتر من ٤٠٢ توكن)
+MAX_CHARS = 155           # الموديل اتدرب على ١٦٦ حرف للعربي — أكتر من كده الصوت بيتقص
+CHUNK_GAP_S = 0.18        # سكتة قصيرة طبيعية بين المقاطع
 
 
 def app_dir() -> pathlib.Path:
@@ -91,6 +94,69 @@ def get_latents(model, ref_wav: str, verbose=True):
     return gpt, spk
 
 
+# ---------- تقسيم النص ----------
+_SENT_SPLIT = re.compile(r"(?<=[.!?؟…۔])\s+|\n+")
+_CLAUSE_SPLIT = re.compile(r"(?<=[،,؛;:])\s+")
+
+
+def _tok_count(model, text):
+    """عدد التوكنز بالتوكنيزر بتاع الموديل نفسه (مش تقدير بالحروف)."""
+    try:
+        return len(model.tokenizer.encode(text, lang="ar"))
+    except Exception:
+        return int(len(text) / 1.4) + 1
+
+
+def _fits(model, text, max_tokens, max_chars):
+    return len(text) <= max_chars and _tok_count(model, text) <= max_tokens
+
+
+def _fit(model, unit, max_tokens, max_chars=MAX_CHARS):
+    """يقصّر وحدة واحدة أطول من الحد عند أقرب فاصلة، وبعدها عند المسافات."""
+    if _fits(model, unit, max_tokens, max_chars):
+        return [unit]
+    out = []
+    for clause in _CLAUSE_SPLIT.split(unit):
+        clause = clause.strip()
+        if not clause:
+            continue
+        if _fits(model, clause, max_tokens, max_chars):
+            out.append(clause)
+            continue
+        cur = ""
+        for w in clause.split():
+            cand = (cur + " " + w).strip()
+            if cur and not _fits(model, cand, max_tokens, max_chars):
+                out.append(cur)
+                cur = w
+            else:
+                cur = cand
+        if cur:
+            out.append(cur)
+    return out or [unit]
+
+
+def split_text(model, text, max_tokens=MAX_TOKENS, max_chars=MAX_CHARS):
+    """يقسّم النص لمقاطع كل واحد أقل من الحد، على حدود الجمل — مش وسط كلمة، والتشكيل بيفضل زي ما هو."""
+    units = []
+    for para in (text or "").splitlines():
+        for sent in _SENT_SPLIT.split(para):
+            sent = sent.strip()
+            if sent:
+                units.extend(_fit(model, sent, max_tokens, max_chars))
+    chunks, cur = [], ""
+    for u in units:
+        cand = (cur + " " + u).strip() if cur else u
+        if cur and not _fits(model, cand, max_tokens, max_chars):
+            chunks.append(cur)
+            cur = u
+        else:
+            cur = cand
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
 def save_wav(path: str, samples):
     import numpy as np
     x = np.clip(np.asarray(samples, dtype="float32"), -1.0, 1.0)
@@ -101,8 +167,12 @@ def save_wav(path: str, samples):
         w.writeframes((x * 32767.0).astype("<i2").tobytes())
 
 
-def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True, progress=None):
-    text = text.strip()
+def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True,
+             progress=None, on_chunk=None):
+    """يولّد الصوت على مقاطع (الموديل بيرفض أكتر من ~٤٠٠ توكن) ويلزقهم في ملف واحد."""
+    import numpy as np
+
+    text = (text or "").strip()
     if not text:
         raise ValueError("مفيش نص.")
     if not os.path.exists(ref_wav):
@@ -110,19 +180,41 @@ def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True, p
     if model is None:
         model = load_model(verbose, progress)
     gpt, spk = get_latents(model, ref_wav, verbose)
+
+    chunks = split_text(model, text)
+    total = len(chunks)
+    if verbose:
+        print(f"النص اتقسّم لـ{total} مقطع.", flush=True)
+
     t0 = time.time()
-    out = model.inference(text=text, language="ar",
-                          gpt_cond_latent=gpt, speaker_embedding=spk,
-                          temperature=0.7)
+    pieces = []
+    gap = np.zeros(int(CHUNK_GAP_S * SAMPLE_RATE), dtype="float32")
+    for i, chunk in enumerate(chunks, 1):
+        if on_chunk is not None:
+            try:
+                on_chunk(i, total)
+            except Exception:
+                pass
+        if verbose:
+            print(f"مقطع {i} من {total}…", flush=True)
+        out = model.inference(text=chunk, language="ar",
+                              gpt_cond_latent=gpt, speaker_embedding=spk,
+                              temperature=0.7)
+        w = np.asarray(out["wav"], dtype="float32").reshape(-1)
+        if pieces:
+            pieces.append(gap)
+        pieces.append(w)
     secs = time.time() - t0
-    wav = out["wav"]
+
+    wav = np.concatenate(pieces) if pieces else np.zeros(1, dtype="float32")
     save_wav(out_path, wav)
     dur = len(wav) / SAMPLE_RATE
     if verbose:
         print(f"تم: {out_path}")
         print(f"مدة الكلام: {dur:.2f} ثانية | زمن التوليد: {secs:.2f} ثانية | "
               f"السرعة: {dur / max(secs, 0.01):.2f}× الزمن الحقيقي")
-    return {"audio_s": round(dur, 2), "gen_s": round(secs, 2), "out": out_path}
+    return {"audio_s": round(dur, 2), "gen_s": round(secs, 2), "out": out_path,
+            "chunks": total}
 
 
 def selftest() -> int:

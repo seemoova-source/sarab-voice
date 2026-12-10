@@ -197,6 +197,10 @@ class App(tk.Tk):
         else:
             self.set_status(f"بننزّل الموديل: {done_mb:.0f} ميجا")
 
+    def _chunk(self, i, n):
+        self.ui(self.set_status, f"بيطبع المقطع {i} من {n}…")
+        self.ui(lambda: self.bar.configure(value=int((i - 1) / max(n, 1) * 100)))
+
     def _work(self, text, ref):
         try:
             import sarab_voice as core
@@ -205,10 +209,11 @@ class App(tk.Tk):
                     self.ui(self.set_status, "بننزّل الموديل أول مرة (٥٦٠٠ ميجا تقريبًا)…")
                 self.model = core.load_model(verbose=False, progress=self._progress)
                 self.ui(lambda: self.bar.configure(value=100))
-            self.ui(self.set_status, "بيطبع الصوت… استنى شوية.")
             out = str(core.app_dir() / "sarab_out.wav")
-            res = core.generate(text, ref, out, model=self.model, verbose=False)
+            res = core.generate(text, ref, out, model=self.model, verbose=False,
+                                on_chunk=self._chunk)
             self.last_wav = out
+            self.ui(lambda: self.bar.configure(value=100))
             self.ui(self.set_status, f"خلص ✓ كلام {res['audio_s']} ثانية في {res['gen_s']} ثانية "
                                      f"({res['audio_s'] / max(res['gen_s'], 0.01):.2f}× الزمن الحقيقي). "
                                      f"دوس «شغّل الصوت».")
