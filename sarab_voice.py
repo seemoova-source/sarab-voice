@@ -8,6 +8,54 @@ SAMPLE_RATE = 24000
 MAX_TOKENS = 300          # الحد الآمن (الموديل بيرفض أكتر من ٤٠٢ توكن)
 MAX_CHARS = 155           # الموديل اتدرب على ١٦٦ حرف للعربي — أكتر من كده الصوت بيتقص
 CHUNK_GAP_S = 0.18        # سكتة قصيرة طبيعية بين المقاطع
+DIACRITICS = "\u064b\u064c\u064d\u064e\u064f\u0650\u0651\u0652\u0670"
+ALREADY_DIACRITIZED = 0.60  # لو النص متشكّل بنسبة أكبر من كده، مش بنعيد تشكيله
+
+_TASHKEEL = None
+
+
+def diacritic_ratio(text):
+    """نسبة الحروف اللي عليها علامة تشكيل."""
+    letters = sum(1 for ch in text if "\u0621" <= ch <= "\u064a" and ch not in DIACRITICS)
+    marks = sum(1 for ch in text if ch in DIACRITICS)
+    return marks / max(letters, 1)
+
+
+def tashkeel_available():
+    try:
+        from mishkal.tashkeel import TashkeelClass  # noqa
+        return True
+    except Exception:
+        return False
+
+
+def diacritize(text):
+    """يشكّل النص تلقائيًا بمكتبة mishkal. بيرفع خطأ واضح لو المكتبة مش موجودة."""
+    global _TASHKEEL
+    try:
+        from mishkal.tashkeel import TashkeelClass
+    except Exception as e:
+        raise RuntimeError("التشكيل التلقائي مش متاح على الجهاز ده (مكتبة mishkal مش موجودة): "
+                           + str(e))
+    if _TASHKEEL is None:
+        _TASHKEEL = TashkeelClass()
+    # mishkal بيشيل النقطة آخر الجملة ويلزق الجمل في بعض، فبنشكّل كل جملة لوحدها ونرجّع النقطة
+    parts = re.split(r"([.!?؟…۔]+)", text)
+    out = []
+    for part in parts:
+        if not part.strip():
+            continue
+        if re.fullmatch(r"[.!?؟…۔]+", part):
+            out.append(part)
+        else:
+            out.append(_TASHKEEL.tashkeel(part))
+    return _clean_spacing("".join(out))
+
+
+def _clean_spacing(s):
+    """mishkal بيحط مسافة قبل الفاصلة والنقطة — بنشيلها."""
+    s = re.sub(r"\s+([،,.!?؟؛:])", r"\1", s)
+    return re.sub(r"\s+", " ", s).strip()
 
 
 def app_dir() -> pathlib.Path:
@@ -168,7 +216,7 @@ def save_wav(path: str, samples):
 
 
 def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True,
-             progress=None, on_chunk=None):
+             progress=None, on_chunk=None, tashkeel=True):
     """يولّد الصوت على مقاطع (الموديل بيرفض أكتر من ~٤٠٠ توكن) ويلزقهم في ملف واحد."""
     import numpy as np
 
@@ -181,7 +229,21 @@ def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True,
         model = load_model(verbose, progress)
     gpt, spk = get_latents(model, ref_wav, verbose)
 
-    chunks = split_text(model, text)
+    will_tashkeel = bool(tashkeel) and diacritic_ratio(text) < ALREADY_DIACRITIZED
+    # التشكيل بيزوّد حروف، فبنقص سقف الحرف قبل التقسيم عشان المقطع يفضل تحت حد الموديل بعد التشكيل
+    chunks = split_text(model, text, max_chars=(100 if will_tashkeel else MAX_CHARS))
+
+    # التشكيل التلقائي: بيتم على كل مقطع لوحده بعد التقسيم
+    if tashkeel:
+        if diacritic_ratio(text) >= ALREADY_DIACRITIZED:
+            if verbose:
+                print(f"النص مشكّل بالفعل ({diacritic_ratio(text):.0%}) — مش بنعيد التشكيل.", flush=True)
+        else:
+            try:
+                chunks = [diacritize(c).strip() for c in chunks]
+            except Exception as e:
+                raise RuntimeError("التشكيل التلقائي فشل: " + str(e))
+
     total = len(chunks)
     if verbose:
         print(f"النص اتقسّم لـ{total} مقطع.", flush=True)
@@ -235,6 +297,12 @@ def selftest() -> int:
         print("deps ok")
     except Exception as e:
         print("deps FAILED", e); ok = False
+    try:
+        from mishkal.tashkeel import TashkeelClass
+        TashkeelClass().tashkeel("كتاب")
+        print("mishkal ok")
+    except Exception as e:
+        print("mishkal FAILED", e); ok = False
     msg = "SELFTEST " + ("PASS" if ok else "FAIL")
     print(msg)
     for d in (os.getcwd(),):
@@ -257,12 +325,13 @@ def main(argv=None):
     ap.add_argument("--out", default="out.wav")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--no-tashkeel", action="store_true")
     a = ap.parse_args(argv)
     if a.selftest:
         return selftest()
     if not a.text or not a.ref:
         ap.error("لازم --text و --ref")
-    res = generate(a.text, a.ref, a.out, verbose=not a.json)
+    res = generate(a.text, a.ref, a.out, verbose=not a.json, tashkeel=not a.no_tashkeel)
     if a.json:
         print(json.dumps(res, ensure_ascii=False))
     return 0

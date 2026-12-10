@@ -76,7 +76,11 @@ class App(tk.Tk):
 
         row = tk.Frame(self, bg=BG)
         row.pack(fill="x", padx=26, pady=(0, 10))
-        self._btn(row, "شكّل تلقائي", self.tashkeel).pack(side="right")
+        self.tk_var = tk.BooleanVar(value=bool(self.cfg.get("tashkeel", True)))
+        tk.Checkbutton(row, text=RTL + "شكّل تلقائي", variable=self.tk_var,
+                       command=self._save_tk, bg=BG, fg=GOLD, selectcolor=PANEL,
+                       activebackground=BG, activeforeground=GOLD,
+                       font=FONT, anchor="e").pack(side="right", padx=(0, 10))
         self._btn(row, "شغّل الصوت", self.play).pack(side="right", padx=8)
         self._btn(row, "احفظ باسم", self.save_as).pack(side="right")
 
@@ -119,6 +123,10 @@ class App(tk.Tk):
         self.cfg["ref"] = p
         save_cfg(self.cfg)
         self.ref_lbl.config(text=self._ref_text())
+
+    def _save_tk(self):
+        self.cfg["tashkeel"] = bool(self.tk_var.get())
+        save_cfg(self.cfg)
 
     def tashkeel(self):
         try:
@@ -184,7 +192,8 @@ class App(tk.Tk):
             return
         self.errbtn.pack_forget()
         self.go.config(state="disabled", text=RTL + "بيطبع…")
-        threading.Thread(target=self._work, args=(text, ref), daemon=True).start()
+        threading.Thread(target=self._work, args=(text, ref, bool(self.tk_var.get())),
+                         daemon=True).start()
 
     def _progress(self, done_mb, total_mb):
         self.ui(self._progress_ui, done_mb, total_mb)
@@ -201,7 +210,7 @@ class App(tk.Tk):
         self.ui(self.set_status, f"بيطبع المقطع {i} من {n}…")
         self.ui(lambda: self.bar.configure(value=int((i - 1) / max(n, 1) * 100)))
 
-    def _work(self, text, ref):
+    def _work(self, text, ref, tashkeel=True):
         try:
             import sarab_voice as core
             if self.model is None:
@@ -211,7 +220,7 @@ class App(tk.Tk):
                 self.ui(lambda: self.bar.configure(value=100))
             out = str(core.app_dir() / "sarab_out.wav")
             res = core.generate(text, ref, out, model=self.model, verbose=False,
-                                on_chunk=self._chunk)
+                                on_chunk=self._chunk, tashkeel=tashkeel)
             self.last_wav = out
             self.ui(lambda: self.bar.configure(value=100))
             self.ui(self.set_status, f"خلص ✓ كلام {res['audio_s']} ثانية في {res['gen_s']} ثانية "
