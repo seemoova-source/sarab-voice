@@ -1,10 +1,9 @@
 @echo off
 chcp 65001 >nul
-title سَراب
-if not exist .venv\Scripts\python.exe (
-  echo شغّل install.bat الأول.
-  pause
+cd /d "%~dp0"
+if not exist .venv\Scripts\pythonw.exe (
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0msg.ps1" -kind error -detail "run.bat - install first"
   exit /b 1
 )
-call .venv\Scripts\python.exe sarab_gui.py
-if errorlevel 1 pause
+start "" .venv\Scripts\pythonw.exe sarab_gui.py
+exit /b 0
