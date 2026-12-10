@@ -1,0 +1,62 @@
+name: build-windows
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: install deps
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install --ignore-requires-python coqui-tts soundfile numpy huggingface_hub pyinstaller
+          pip install "transformers>=4.57,<5"
+
+      - name: build exe
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name Sarab `
+            --collect-submodules TTS --collect-data TTS --collect-submodules torch `
+            --hidden-import soundfile --hidden-import numpy `
+            sarab_gui.py
+
+      - name: smoke test
+        shell: pwsh
+        run: |
+          .\dist\Sarab.exe --selftest
+          Start-Sleep -Seconds 5
+          $f = Join-Path $env:TEMP "sarab_selftest.txt"
+          if (!(Test-Path $f)) { Write-Error "no selftest output"; exit 1 }
+          $r = Get-Content $f -Raw
+          Write-Host "RESULT: $r"
+          if ($r -notmatch "PASS") { exit 1 }
+          $size = (Get-Item .\dist\Sarab.exe).Length / 1MB
+          Write-Host ("EXE SIZE MB: {0:N0}" -f $size)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sarab-windows
+          path: dist/Sarab.exe
+
+      - name: release
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --yes --cleanup-tag 2>$null
+          gh release create latest .\dist\Sarab.exe --title "سَراب - أحدث نسخة" --notes "نزّل Sarab.exe وشغّله. الموديل بينزل أول مرة لوحده (5.6 جيجا)."

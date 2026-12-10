@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """سَراب — توليد صوت عربي بصوتك على جهازك (بدون كارت شاشة)."""
-import argparse, os, sys, time, wave, json, pathlib
+import argparse, json, os, sys, time, wave, pathlib
 
 APP = "Sarab"
 MODEL_REPO = "KickItLikeSnake/NileTTS-XTTS"
@@ -20,23 +20,43 @@ def model_dir() -> pathlib.Path:
     return p
 
 
-def ensure_model(verbose=True):
-    """ينزّل الموديل أول مرة بس (حوالي 5.6 جيجا)."""
+def model_ready() -> bool:
     d = model_dir()
-    if (d / "model.pth").exists() and (d / "config.json").exists():
+    return (d / "model.pth").exists() and (d / "config.json").exists()
+
+
+def download_model(progress=None):
+    """ينزّل الموديل مرة واحدة. progress(الميجا_اللي_نزلت, الميجا_الكلي)."""
+    d = model_dir()
+    if model_ready():
         return d
     from huggingface_hub import snapshot_download
-    if verbose:
-        print("بننزّل الموديل أول مرة (حوالي 5.6 جيجا)… ممكن ياخد وقت على النت.", flush=True)
-    snapshot_download(MODEL_REPO, local_dir=str(d))
+    kw = dict(repo_id=MODEL_REPO, local_dir=str(d), resume_download=True)
+    if progress is not None:
+        try:
+            from tqdm.auto import tqdm
+
+            class CB(tqdm):
+                def update(self, n=1):
+                    out = super().update(n)
+                    try:
+                        progress(self.n / (1024 * 1024), (self.total or 0) / (1024 * 1024))
+                    except Exception:
+                        pass
+                    return out
+
+            kw["tqdm_class"] = CB
+        except Exception:
+            pass
+    snapshot_download(**kw)
     return d
 
 
-def load_model(verbose=True):
+def load_model(verbose=True, progress=None):
     import torch
     from TTS.tts.configs.xtts_config import XttsConfig
     from TTS.tts.models.xtts import Xtts
-    d = ensure_model(verbose)
+    d = download_model(progress)
     cfg = XttsConfig()
     cfg.load_json(str(d / "config.json"))
     model = Xtts.init_from_config(cfg)
@@ -53,7 +73,6 @@ def voice_file() -> pathlib.Path:
 
 
 def get_latents(model, ref_wav: str, verbose=True):
-    """يحسب بصمة الصوت من عيّنتك ويحفظها، عشان مش يتعاد كل مرة."""
     import torch
     vf = voice_file()
     key = f"{os.path.abspath(ref_wav)}|{os.path.getsize(ref_wav)}"
@@ -74,24 +93,22 @@ def get_latents(model, ref_wav: str, verbose=True):
 
 def save_wav(path: str, samples):
     import numpy as np
-    x = np.asarray(samples, dtype="float32")
-    x = np.clip(x, -1.0, 1.0)
-    pcm = (x * 32767.0).astype("<i2")
+    x = np.clip(np.asarray(samples, dtype="float32"), -1.0, 1.0)
     with wave.open(path, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(SAMPLE_RATE)
-        w.writeframes(pcm.tobytes())
+        w.writeframes((x * 32767.0).astype("<i2").tobytes())
 
 
-def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True):
+def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True, progress=None):
     text = text.strip()
     if not text:
-        raise SystemExit("مفيش نص.")
+        raise ValueError("مفيش نص.")
     if not os.path.exists(ref_wav):
-        raise SystemExit(f"ملف العيّنة مش موجود: {ref_wav}")
+        raise ValueError(f"ملف العيّنة مش موجود: {ref_wav}")
     if model is None:
-        model = load_model(verbose)
+        model = load_model(verbose, progress)
     gpt, spk = get_latents(model, ref_wav, verbose)
     t0 = time.time()
     out = model.inference(text=text, language="ar",
@@ -104,17 +121,50 @@ def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True):
     if verbose:
         print(f"تم: {out_path}")
         print(f"مدة الكلام: {dur:.2f} ثانية | زمن التوليد: {secs:.2f} ثانية | "
-              f"السرعة: {dur / secs:.2f}× الزمن الحقيقي")
+              f"السرعة: {dur / max(secs, 0.01):.2f}× الزمن الحقيقي")
     return {"audio_s": round(dur, 2), "gen_s": round(secs, 2), "out": out_path}
+
+
+def selftest() -> int:
+    ok = True
+    try:
+        import torch
+        print("torch", torch.__version__)
+    except Exception as e:
+        print("torch FAILED", e); ok = False
+    try:
+        import TTS
+        from TTS.tts.models.xtts import Xtts  # noqa
+        print("TTS ok")
+    except Exception as e:
+        print("TTS FAILED", e); ok = False
+    try:
+        import soundfile, numpy, huggingface_hub, tkinter  # noqa
+        print("deps ok")
+    except Exception as e:
+        print("deps FAILED", e); ok = False
+    msg = "SELFTEST " + ("PASS" if ok else "FAIL")
+    print(msg)
+    try:
+        import tempfile
+        pathlib.Path(tempfile.gettempdir(), "sarab_selftest.txt").write_text(msg, encoding="utf-8")
+    except Exception:
+        pass
+    return 0 if ok else 1
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="سَراب — صوتك على جهازك")
-    ap.add_argument("--text", required=True, help="النص المطلوب نطقه")
-    ap.add_argument("--ref", required=True, help="ملف عيّنة صوتك (wav)")
-    ap.add_argument("--out", default="out.wav", help="ملف الناتج")
-    ap.add_argument("--json", action="store_true", help="اطبع الأرقام بصيغة JSON")
+    ap.add_argument("--text")
+    ap.add_argument("--ref")
+    ap.add_argument("--out", default="out.wav")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args(argv)
+    if a.selftest:
+        return selftest()
+    if not a.text or not a.ref:
+        ap.error("لازم --text و --ref")
     res = generate(a.text, a.ref, a.out, verbose=not a.json)
     if a.json:
         print(json.dumps(res, ensure_ascii=False))
