@@ -1,0 +1,6 @@
+torch
+transformers>=4.57,<5
+coqui-tts
+soundfile
+huggingface_hub
+mishkal

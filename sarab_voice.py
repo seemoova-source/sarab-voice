@@ -1,0 +1,125 @@
+# -*- coding: utf-8 -*-
+"""سَراب — توليد صوت عربي بصوتك على جهازك (بدون كارت شاشة)."""
+import argparse, os, sys, time, wave, json, pathlib
+
+APP = "Sarab"
+MODEL_REPO = "KickItLikeSnake/NileTTS-XTTS"
+SAMPLE_RATE = 24000
+
+
+def app_dir() -> pathlib.Path:
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    p = pathlib.Path(base) / APP
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def model_dir() -> pathlib.Path:
+    p = app_dir() / "model"
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def ensure_model(verbose=True):
+    """ينزّل الموديل أول مرة بس (حوالي 5.6 جيجا)."""
+    d = model_dir()
+    if (d / "model.pth").exists() and (d / "config.json").exists():
+        return d
+    from huggingface_hub import snapshot_download
+    if verbose:
+        print("بننزّل الموديل أول مرة (حوالي 5.6 جيجا)… ممكن ياخد وقت على النت.", flush=True)
+    snapshot_download(MODEL_REPO, local_dir=str(d))
+    return d
+
+
+def load_model(verbose=True):
+    import torch
+    from TTS.tts.configs.xtts_config import XttsConfig
+    from TTS.tts.models.xtts import Xtts
+    d = ensure_model(verbose)
+    cfg = XttsConfig()
+    cfg.load_json(str(d / "config.json"))
+    model = Xtts.init_from_config(cfg)
+    model.load_checkpoint(cfg, checkpoint_dir=str(d),
+                          checkpoint_path=str(d / "model.pth"),
+                          vocab_path=str(d / "vocab.json"),
+                          use_deepspeed=False)
+    model.to("cpu").eval()
+    return model
+
+
+def voice_file() -> pathlib.Path:
+    return app_dir() / "voice.pt"
+
+
+def get_latents(model, ref_wav: str, verbose=True):
+    """يحسب بصمة الصوت من عيّنتك ويحفظها، عشان مش يتعاد كل مرة."""
+    import torch
+    vf = voice_file()
+    key = f"{os.path.abspath(ref_wav)}|{os.path.getsize(ref_wav)}"
+    if vf.exists():
+        try:
+            data = torch.load(vf, map_location="cpu", weights_only=False)
+            if data.get("key") == key:
+                return data["gpt"], data["spk"]
+        except Exception:
+            pass
+    if verbose:
+        print("بنجهّز بصمة صوتك من العيّنة…", flush=True)
+    gpt, spk = model.get_conditioning_latents(audio_path=[ref_wav],
+                                             gpt_cond_len=16, max_ref_length=18)
+    torch.save({"key": key, "gpt": gpt, "spk": spk}, vf)
+    return gpt, spk
+
+
+def save_wav(path: str, samples):
+    import numpy as np
+    x = np.asarray(samples, dtype="float32")
+    x = np.clip(x, -1.0, 1.0)
+    pcm = (x * 32767.0).astype("<i2")
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SAMPLE_RATE)
+        w.writeframes(pcm.tobytes())
+
+
+def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True):
+    text = text.strip()
+    if not text:
+        raise SystemExit("مفيش نص.")
+    if not os.path.exists(ref_wav):
+        raise SystemExit(f"ملف العيّنة مش موجود: {ref_wav}")
+    if model is None:
+        model = load_model(verbose)
+    gpt, spk = get_latents(model, ref_wav, verbose)
+    t0 = time.time()
+    out = model.inference(text=text, language="ar",
+                          gpt_cond_latent=gpt, speaker_embedding=spk,
+                          temperature=0.7)
+    secs = time.time() - t0
+    wav = out["wav"]
+    save_wav(out_path, wav)
+    dur = len(wav) / SAMPLE_RATE
+    if verbose:
+        print(f"تم: {out_path}")
+        print(f"مدة الكلام: {dur:.2f} ثانية | زمن التوليد: {secs:.2f} ثانية | "
+              f"السرعة: {dur / secs:.2f}× الزمن الحقيقي")
+    return {"audio_s": round(dur, 2), "gen_s": round(secs, 2), "out": out_path}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="سَراب — صوتك على جهازك")
+    ap.add_argument("--text", required=True, help="النص المطلوب نطقه")
+    ap.add_argument("--ref", required=True, help="ملف عيّنة صوتك (wav)")
+    ap.add_argument("--out", default="out.wav", help="ملف الناتج")
+    ap.add_argument("--json", action="store_true", help="اطبع الأرقام بصيغة JSON")
+    a = ap.parse_args(argv)
+    res = generate(a.text, a.ref, a.out, verbose=not a.json)
+    if a.json:
+        print(json.dumps(res, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
