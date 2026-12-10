@@ -3,7 +3,7 @@
 import argparse, json, os, sys, time, wave, pathlib
 
 APP = "Sarab"
-MODEL_REPO = "KickItLikeSnake/NileTTS-XTTS"
+MODEL_REPO = "coqui/XTTS-v2"
 SAMPLE_RATE = 24000
 
 
