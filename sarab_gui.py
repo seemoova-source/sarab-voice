@@ -151,6 +151,13 @@ class App(tk.Tk):
             pathlib.Path(p).write_bytes(pathlib.Path(self.last_wav).read_bytes())
             self.set_status("اتحفظ: " + p)
 
+    def ui(self, fn, *a):
+        """أي تحديث للواجهة من ثريد تاني يعدي من هنا (tkinter مش آمن مع الثريدات)."""
+        try:
+            self.after(0, lambda: fn(*a))
+        except Exception:
+            pass
+
     def set_status(self, s, color=GOLD_DIM):
         self.status.config(text=RTL + s, fg=color)
 
@@ -180,6 +187,9 @@ class App(tk.Tk):
         threading.Thread(target=self._work, args=(text, ref), daemon=True).start()
 
     def _progress(self, done_mb, total_mb):
+        self.ui(self._progress_ui, done_mb, total_mb)
+
+    def _progress_ui(self, done_mb, total_mb):
         if total_mb:
             self.bar["value"] = min(100, done_mb / total_mb * 100)
             self.set_status(f"بننزّل الموديل: {done_mb:.0f} من {total_mb:.0f} ميجا "
@@ -192,21 +202,21 @@ class App(tk.Tk):
             import sarab_voice as core
             if self.model is None:
                 if not core.model_ready():
-                    self.set_status("بننزّل الموديل أول مرة (٥٦٠٠ ميجا تقريبًا)…")
+                    self.ui(self.set_status, "بننزّل الموديل أول مرة (٥٦٠٠ ميجا تقريبًا)…")
                 self.model = core.load_model(verbose=False, progress=self._progress)
-                self.bar["value"] = 100
-            self.set_status("بيطبع الصوت… استنى شوية.")
+                self.ui(lambda: self.bar.configure(value=100))
+            self.ui(self.set_status, "بيطبع الصوت… استنى شوية.")
             out = str(core.app_dir() / "sarab_out.wav")
             res = core.generate(text, ref, out, model=self.model, verbose=False)
             self.last_wav = out
-            self.set_status(f"خلص ✓ كلام {res['audio_s']} ثانية في {res['gen_s']} ثانية "
-                            f"({res['audio_s'] / max(res['gen_s'], 0.01):.2f}× الزمن الحقيقي). "
-                            f"دوس «شغّل الصوت».")
+            self.ui(self.set_status, f"خلص ✓ كلام {res['audio_s']} ثانية في {res['gen_s']} ثانية "
+                                     f"({res['audio_s'] / max(res['gen_s'], 0.01):.2f}× الزمن الحقيقي). "
+                                     f"دوس «شغّل الصوت».")
         except Exception as e:
-            self.fail(e)
+            self.ui(self.fail, e)
             return
         finally:
-            self.go.config(state="normal", text=RTL + "اطبع الصوت")
+            self.ui(lambda: self.go.config(state="normal", text=RTL + "اطبع الصوت"))
 
 
 if __name__ == "__main__":
