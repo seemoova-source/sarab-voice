@@ -32,6 +32,19 @@ if not defined TORCHVER (
 )
 echo torch version chosen: !TORCHVER! >> "%LOG%"
 
+set "STEP=0/4 cleaning old environment"
+echo [0/4] Cleaning old environment...
+if exist ".venv" (
+  echo removing old .venv folder >> "%LOG%"
+  rmdir /s /q ".venv" >> "%LOG%" 2>&1
+  if exist ".venv" (
+    echo could not delete .venv >> "%LOG%"
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0msg.ps1" -kind venvbusy
+    exit /b 1
+  )
+  echo old .venv removed >> "%LOG%"
+)
+
 set "STEP=1/4 creating environment"
 echo [1/4] Creating environment...
 python -m venv .venv >> "%LOG%" 2>&1
@@ -45,7 +58,7 @@ if errorlevel 1 goto :err
 
 set "STEP=3/4 installing torch %TORCHVER%"
 echo [3/4] Installing torch (CPU)...
-call .venv\Scripts\python.exe -m pip install --disable-pip-version-check "torch==!TORCHVER!" "torchaudio==!TORCHVER!" --index-url https://download.pytorch.org/whl/cpu >> "%LOG%" 2>&1
+call .venv\Scripts\python.exe -m pip install --disable-pip-version-check "torch==!TORCHVER!" "torchaudio==!TORCHVER!" --force-reinstall --index-url https://download.pytorch.org/whl/cpu >> "%LOG%" 2>&1
 if errorlevel 1 goto :err
 
 set "STEP=4/4 installing speech libraries"
