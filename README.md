@@ -58,6 +58,6 @@ say.bat "إنت اللي اخترعتني، وأنا اللي كتبت لك نه
 
 ## حقوق
 
-- الموديل: [coqui/XTTS-v2](https://huggingface.co/coqui/XTTS-v2) — CPML (متاح للعامة، مفيش توكن).
+- الموديل: [KickItLikeShika/NileTTS-XTTS](https://huggingface.co/KickItLikeShika/NileTTS-XTTS) — Apache 2.0 (مبني على coqui/XTTS-v2، متاح للعامة، مفيش توكن).
 - coqui-tts — MPL 2.0.
 - الكود هنا ملكك.
