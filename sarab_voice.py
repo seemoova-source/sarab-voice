@@ -229,6 +229,7 @@ def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True,
         model = load_model(verbose, progress)
     gpt, spk = get_latents(model, ref_wav, verbose)
 
+    tashkeel_error = None
     will_tashkeel = bool(tashkeel) and diacritic_ratio(text) < ALREADY_DIACRITIZED
     # التشكيل بيزوّد حروف، فبنقص سقف الحرف قبل التقسيم عشان المقطع يفضل تحت حد الموديل بعد التشكيل
     chunks = split_text(model, text, max_chars=(100 if will_tashkeel else MAX_CHARS))
@@ -242,7 +243,9 @@ def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True,
             try:
                 chunks = [diacritize(c).strip() for c in chunks]
             except Exception as e:
-                raise RuntimeError("التشكيل التلقائي فشل: " + str(e))
+                tashkeel_error = "التشكيل التلقائي فشل: " + str(e)
+                if verbose:
+                    print(tashkeel_error + " — هنطبع من غير تشكيل.", flush=True)
 
     total = len(chunks)
     if verbose:
@@ -275,8 +278,11 @@ def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True,
         print(f"تم: {out_path}")
         print(f"مدة الكلام: {dur:.2f} ثانية | زمن التوليد: {secs:.2f} ثانية | "
               f"السرعة: {dur / max(secs, 0.01):.2f}× الزمن الحقيقي")
-    return {"audio_s": round(dur, 2), "gen_s": round(secs, 2), "out": out_path,
-            "chunks": total}
+    res = {"audio_s": round(dur, 2), "gen_s": round(secs, 2), "out": out_path,
+           "chunks": total}
+    if tashkeel_error:
+        res["tashkeel_error"] = tashkeel_error
+    return res
 
 
 def selftest() -> int:

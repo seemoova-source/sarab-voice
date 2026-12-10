@@ -27,12 +27,16 @@ jobs:
           pip install --prefer-binary --ignore-requires-python coqui-tts
           pip install --prefer-binary "transformers>=4.57,<5" "huggingface_hub<1.0" six mishkal pyinstaller
           python -c "import numpy, torch, TTS; print('deps ok', numpy.__version__, torch.__version__)"
+          python -c "import importlib; [importlib.import_module(m) for m in ['mishkal.tashkeel','arramooz','naftawayh','qalsadi','tashaphyne','libqutrub','alyahmor','asmai','sylajone','mysam','pyarabic']]; print('mishkal chain ok')"
 
       - name: build exe
         shell: pwsh
         run: |
           pyinstaller --noconfirm --onefile --windowed --name Sarab `
             --collect-submodules TTS --collect-data TTS --collect-all ko_speech_tools --collect-submodules torch `
+            --collect-all mishkal --collect-all arramooz --collect-all naftawayh --collect-all qalsadi `
+            --collect-all tashaphyne --collect-all libqutrub --collect-all alyahmor --collect-all asmai `
+            --collect-all sylajone --collect-all mysam --collect-all pyarabic `
             --hidden-import soundfile --hidden-import numpy `
             sarab_gui.py
 

@@ -222,6 +222,10 @@ class App(tk.Tk):
             res = core.generate(text, ref, out, model=self.model, verbose=False,
                                 on_chunk=self._chunk, tashkeel=tashkeel)
             self.last_wav = out
+            if res.get("tashkeel_error"):
+                self.ui(lambda: self.tk_var.set(False))
+                self.ui(self._save_tk)
+                self.ui(self.set_status, res["tashkeel_error"] + " — اطبع من غير تشكيل.")
             self.ui(lambda: self.bar.configure(value=100))
             self.ui(self.set_status, f"خلص ✓ كلام {res['audio_s']} ثانية في {res['gen_s']} ثانية "
                                      f"({res['audio_s'] / max(res['gen_s'], 0.01):.2f}× الزمن الحقيقي). "
