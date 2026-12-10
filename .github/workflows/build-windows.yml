@@ -32,7 +32,7 @@ jobs:
         shell: pwsh
         run: |
           pyinstaller --noconfirm --onefile --windowed --name Sarab `
-            --collect-submodules TTS --collect-data TTS --collect-submodules torch `
+            --collect-submodules TTS --collect-data TTS --collect-all ko_speech_tools --collect-submodules torch `
             --hidden-import soundfile --hidden-import numpy `
             sarab_gui.py
 
