@@ -224,6 +224,53 @@ function pickFmt(f) {
   persist();
 }
 
+/* ---------- قائمة كليك يمين (نسخ/لصق/قص/تحديد الكل) ---------- */
+const ctx = document.createElement("div");
+ctx.id = "ctxmenu";
+ctx.style.cssText = "position:fixed;display:none;z-index:99;background:rgba(9,16,28,.98);border:1px solid rgba(46,168,255,.55);border-radius:10px;padding:6px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-size:12px;min-width:150px";
+ctx.innerHTML = ['لصق|paste','نسخ|copy','قص|cut','—|sep','تحديد الكل|all'].map(x=>{
+  const [label,act]=x.split("|");
+  if(act==="sep") return '<div style="height:1px;background:rgba(46,168,255,.2);margin:4px 2px"></div>';
+  return `<div class="ctxitem" data-act="${act}" style="padding:7px 10px;border-radius:7px;cursor:pointer;color:#d7ecff">${label}</div>`;
+}).join("");
+document.body.appendChild(ctx);
+ctx.addEventListener("click", async (e) => {
+  const it = e.target.closest(".ctxitem"); if (!it) return;
+  await ctxAction(it.dataset.act);
+  ctx.style.display = "none";
+});
+document.addEventListener("click", () => { ctx.style.display = "none"; });
+$("txt").addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  ctx.style.display = "block";
+  ctx.style.left = Math.min(e.clientX, window.innerWidth - 170) + "px";
+  ctx.style.top = Math.min(e.clientY, window.innerHeight - 190) + "px";
+});
+async function ctxAction(act) {
+  const t = $("txt");
+  if (act === "all") { t.focus(); t.select(); return; }
+  const sel = t.value.substring(t.selectionStart, t.selectionEnd);
+  if (act === "copy") {
+    if (!sel) { toast("مفيش نص محدد.", true); return; }
+    await api().copy_text(sel); toast("اتنسخ.");
+  } else if (act === "cut") {
+    if (!sel) { toast("مفيش نص محدد.", true); return; }
+    await api().copy_text(sel);
+    const s0 = t.selectionStart, s1 = t.selectionEnd;
+    t.value = t.value.slice(0, s0) + t.value.slice(s1);
+    t.setSelectionRange(s0, s0); updateCounter(); toast("اتقص.");
+  } else if (act === "paste") {
+    const r = await api().paste_text();
+    if (r && r.error) { toast(r.error, true); return; }
+    const txt = (r && r.text) || "";
+    if (!txt) { toast("الحافظة فاضية.", true); return; }
+    const s0 = t.selectionStart, s1 = t.selectionEnd;
+    t.value = t.value.slice(0, s0) + txt + t.value.slice(s1);
+    const pos = s0 + txt.length;
+    t.setSelectionRange(pos, pos); updateCounter(); toast("اتلزق.");
+  }
+}
+
 /* ---------- wiring ---------- */
 $("btnAddVoice").onclick = addVoice;
 $("btnGenerate").onclick = generate;

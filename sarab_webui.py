@@ -239,6 +239,37 @@ class Api:
         with self._lock:
             return dict(self.state)
 
+    # ---------- الحافظة (نسخ ولصق) ----------
+    def copy_text(self, text):
+        try:
+            import pyperclip
+            pyperclip.copy(text or "")
+            return {"ok": True}
+        except Exception as e:
+            try:
+                if os.name == "nt":
+                    import ctypes
+                    ctypes.windll.user32.OpenClipboard(0)
+                    ctypes.windll.user32.EmptyClipboard()
+                    data = (text or "").encode("utf-16-le") + b"\x00\x00"
+                    h = ctypes.windll.kernel32.GlobalAlloc(0x0042, len(data))
+                    ptr = ctypes.windll.kernel32.GlobalLock(h)
+                    ctypes.memmove(ptr, data, len(data))
+                    ctypes.windll.kernel32.GlobalUnlock(h)
+                    ctypes.windll.user32.SetClipboardData(13, h)
+                    ctypes.windll.user32.CloseClipboard()
+                    return {"ok": True}
+            except Exception:
+                pass
+            return {"error": "مش قادر أنسخ: %s" % e}
+
+    def paste_text(self):
+        try:
+            import pyperclip
+            return {"text": pyperclip.paste() or ""}
+        except Exception as e:
+            return {"error": "مش قادر ألزق: %s" % e}
+
     def play(self):
         path = self.last_out or (self.state.get("out"))
         if not path or not os.path.exists(path):
