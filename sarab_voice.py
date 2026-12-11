@@ -21,6 +21,32 @@ def diacritic_ratio(text):
     return marks / max(letters, 1)
 
 
+def _fix_mishkal_data_paths():
+    """مكتبات التشكيل بتدور على ملفات قواعد البيانات في <sys.prefix>/data،
+    لكن PyInstaller بيحطها في <sys.prefix>/<اسم المكتبة>/data.
+    بننسخها لمكانها المتوقع أول مرة."""
+    if not getattr(sys, "frozen", False):
+        return
+    import glob, shutil
+    base = sys.prefix
+    target = os.path.join(base, "data")
+    for d in glob.glob(os.path.join(base, "*", "data")):
+        try:
+            names = os.listdir(d)
+        except Exception:
+            continue
+        for name in names:
+            src = os.path.join(d, name)
+            dst = os.path.join(target, name)
+            if not os.path.isfile(src) or os.path.exists(dst):
+                continue
+            try:
+                os.makedirs(target, exist_ok=True)
+                shutil.copy2(src, dst)
+            except Exception:
+                pass
+
+
 def tashkeel_available():
     try:
         from mishkal.tashkeel import TashkeelClass  # noqa
@@ -32,6 +58,7 @@ def tashkeel_available():
 def diacritize(text):
     """يشكّل النص تلقائيًا بمكتبة mishkal. بيرفع خطأ واضح لو المكتبة مش موجودة."""
     global _TASHKEEL
+    _fix_mishkal_data_paths()
     try:
         from mishkal.tashkeel import TashkeelClass
     except Exception as e:
