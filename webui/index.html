@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>سَراب فويس</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="mark">◉</div>
+      <div>
+        <h1>سَراب فويس</h1>
+        <span>استنساخ صوتك على جهازك — بدون إنترنت وبدون رفع أي ملف</span>
+      </div>
+    </div>
+    <div class="chip" id="chipModel">بيتحقق من الموديل…</div>
+  </div>
+
+  <!-- مكتبة الأصوات (يمين) -->
+  <section class="panel lib">
+    <div class="p-head"><span>مكتبة الأصوات</span><span class="dot"></span></div>
+    <div class="lib-list" id="voiceList"></div>
+    <div class="lib-foot"><button class="btn" id="btnAddVoice">＋ أضف صوت</button></div>
+  </section>
+
+  <!-- الوسط -->
+  <section class="main">
+    <div class="panel pipe" id="pipe">
+      <div class="stage" id="st1"><div class="t">مرجع الصوت</div><div class="ic">🎙</div><canvas></canvas></div>
+      <div class="arrow">◀</div>
+      <div class="stage" id="st2"><div class="t">الاستنساخ</div><div class="ic">◈</div><canvas></canvas></div>
+      <div class="arrow">◀</div>
+      <div class="stage" id="st3"><div class="t">موديل الصوت</div><div class="ic">◉</div><canvas></canvas></div>
+      <div class="arrow">◀</div>
+      <div class="stage" id="st4"><div class="t">النص إلى كلام</div><div class="ic">▤</div><canvas></canvas></div>
+    </div>
+
+    <div class="panel timeline">
+      <div class="p-head"><span>الخط الزمني الصوتي</span><span id="tlInfo" style="font-size:10px;color:var(--muted)">—</span></div>
+      <div class="tl-body">
+        <div class="ruler"><span>0:00</span><span>0:10</span><span>0:20</span><span>0:30</span><span>0:40</span><span>0:50</span><span>1:00</span></div>
+        <div class="track"><span class="lbl">الصوت المرجعي</span><canvas id="cvRef"></canvas></div>
+        <div class="track out"><span class="lbl out">الصوت المستنسخ</span><canvas id="cvOut"></canvas></div>
+        <div class="track"><span class="lbl">التشكيل</span>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn ghost" id="btnTashkeel" style="width:auto;padding:6px 14px">شكّل تلقائي: مفعّل</button>
+            <button class="btn ghost" id="btnOpenFile" style="width:auto;padding:6px 14px">افتح ملف نصي</button>
+            <span id="chunkInfo" style="font-size:10px;color:var(--muted)"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- الشمال -->
+  <section class="side">
+    <div class="panel tts">
+      <div class="p-head"><span>النص إلى كلام</span><span class="dot"></span></div>
+      <div class="body">
+        <textarea id="txt" placeholder="اكتب أو الصق النص هنا… (لو فيه تشكيل منك، البرنامج مش هيلمسه)"></textarea>
+        <div class="meta"><span id="counter">0 / 5000</span><span id="voiceName">مفيش صوت مختار</span></div>
+        <div class="selrow">
+          <select id="selLang"><option>العربية</option></select>
+          <select id="selVoice"></select>
+        </div>
+        <button class="btn primary" id="btnGenerate">اطبع الصوت</button>
+      </div>
+    </div>
+
+    <div class="panel settings">
+      <div class="p-head"><span>إعدادات الصوت</span><span class="dot"></span></div>
+      <div class="knobs">
+        <div class="knob"><div class="ring" id="knobTemp"><div class="val" id="valTemp">0.70</div></div><div class="cap">الحرارة</div></div>
+        <div class="knob"><div class="ring" id="knobGap"><div class="val" id="valGap">0.18</div></div><div class="cap">السكتة (ث)</div></div>
+        <div class="knob"><div class="ring" id="knobChunk"><div class="val" id="valChunk">155</div></div><div class="cap">طول المقطع</div></div>
+      </div>
+      <div style="display:flex;gap:8px;padding:0 12px 12px">
+        <button class="btn ghost" id="btnPlay" style="width:auto;flex:1;padding:8px">▶ تشغيل</button>
+        <button class="btn ghost" id="btnSave" style="width:auto;flex:1;padding:8px">احفظ باسم</button>
+      </div>
+    </div>
+
+    <div class="panel export">
+      <div class="p-head" style="margin:-12px -12px 0"><span>تصدير</span><span class="dot"></span></div>
+      <div class="exp-row">
+        <div class="ring-big" id="ringExp"><div class="v" id="valExp">0%</div></div>
+        <div class="fmts">
+          <div class="fmt on" id="fmtWav">WAV</div>
+          <div class="fmt" id="fmtFlac">FLAC</div>
+          <div class="fmt" id="fmtMp3">MP3</div>
+        </div>
+      </div>
+      <button class="btn" id="btnExport">صدّر الملف</button>
+    </div>
+  </section>
+
+  <div class="badges">
+    <div class="badge"><div class="bi">🛡</div><div><div class="bt">١٠٠٪ محلي</div><div class="bs">كل الحساب على جهازك</div></div></div>
+    <div class="badge"><div class="bi">🔒</div><div><div class="bt">الخصوصية أولًا</div><div class="bs">مفيش رفع لأي سيرفر</div></div></div>
+    <div class="badge"><div class="bi">⚡</div><div><div class="bt">مدعوم بالذكاء</div><div class="bs">استنساخ عالي الجودة</div></div></div>
+    <div class="badge"><div class="bi">🎚</div><div><div class="bt">تحكم كامل</div><div class="bs">الصوت بتاعك تحت إيدك</div></div></div>
+  </div>
+</div>
+
+<div class="status" id="status"><div class="toast" id="toast"></div></div>
+<script src="app.js"></script>
+</body>
+</html>

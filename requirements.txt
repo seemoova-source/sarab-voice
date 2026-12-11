@@ -4,3 +4,5 @@ coqui-tts
 soundfile
 huggingface_hub
 mishkal
+pywebview
+lameenc

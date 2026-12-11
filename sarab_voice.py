@@ -255,7 +255,8 @@ def save_wav(path: str, samples):
 
 
 def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True,
-             progress=None, on_chunk=None, tashkeel=True):
+             progress=None, on_chunk=None, tashkeel=True,
+             temperature=0.7, gap_s=None, max_chars=None):
     """يولّد الصوت على مقاطع (الموديل بيرفض أكتر من ~٤٠٠ توكن) ويلزقهم في ملف واحد."""
     import numpy as np
 
@@ -272,7 +273,8 @@ def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True,
     already = any(ch in DIACRITICS for ch in text)
     will_tashkeel = bool(tashkeel) and not already
     # التشكيل بيزوّد حروف، فبنقص سقف الحرف قبل التقسيم عشان المقطع يفضل تحت حد الموديل بعد التشكيل
-    chunks = split_text(model, text, max_chars=(100 if will_tashkeel else MAX_CHARS))
+    base_chars = max_chars or MAX_CHARS
+    chunks = split_text(model, text, max_chars=(min(base_chars, 100) if will_tashkeel else base_chars))
 
     # التشكيل التلقائي: بيتم على كل مقطع لوحده بعد التقسيم
     if tashkeel:
@@ -293,7 +295,7 @@ def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True,
 
     t0 = time.time()
     pieces = []
-    gap = np.zeros(int(CHUNK_GAP_S * SAMPLE_RATE), dtype="float32")
+    gap = np.zeros(int((CHUNK_GAP_S if gap_s is None else gap_s) * SAMPLE_RATE), dtype="float32")
     for i, chunk in enumerate(chunks, 1):
         if on_chunk is not None:
             try:
@@ -304,7 +306,7 @@ def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True,
             print(f"مقطع {i} من {total}…", flush=True)
         out = model.inference(text=chunk, language="ar",
                               gpt_cond_latent=gpt, speaker_embedding=spk,
-                              temperature=0.7)
+                              temperature=temperature)
         w = np.asarray(out["wav"], dtype="float32").reshape(-1)
         if pieces:
             pieces.append(gap)
