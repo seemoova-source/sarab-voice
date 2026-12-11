@@ -349,6 +349,8 @@ def _fatal(msg):
 
 
 def main():
+    if "--selftest" in sys.argv:
+        sys.exit(core.selftest())
     api = Api()
     win = webview.create_window(
         APP_TITLE, str(WEB / "index.html"), js_api=api,

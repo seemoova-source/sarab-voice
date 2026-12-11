@@ -465,7 +465,7 @@ def selftest() -> int:
     except Exception as e:
         print("TTS FAILED", e); ok = False
     try:
-        import soundfile, numpy, huggingface_hub, tkinter  # noqa
+        import soundfile, numpy, huggingface_hub  # noqa
         print("deps ok")
     except Exception as e:
         print("deps FAILED", e); ok = False
@@ -477,6 +477,12 @@ def selftest() -> int:
     except Exception as e:
         # مش بنفشّل البناء بسببها: البرنامج بيشتغل من غير تشكيل وبيقول السبب للمستخدم
         print("mishkal WARNING", e)
+    for name, mod in (("av", "av"), ("python-docx", "docx"), ("pypdf", "pypdf"), ("striprtf", "striprtf"), ("pywebview", "webview"), ("pyperclip", "pyperclip")):
+        try:
+            __import__(mod)
+            print(name, "ok")
+        except Exception as e:
+            print(name, "FAILED", e); ok = False
     msg = "SELFTEST " + ("PASS" if ok else "FAIL")
     print(msg)
     for d in (os.getcwd(),):
