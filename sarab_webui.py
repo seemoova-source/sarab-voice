@@ -305,8 +305,31 @@ class Api:
         try:
             import pyperclip
             return {"text": pyperclip.paste() or ""}
-        except Exception as e:
-            return {"error": "مش قادر ألزق: %s" % e}
+        except Exception:
+            pass
+        if os.name == "nt":
+            try:
+                import ctypes
+                CF_UNICODETEXT = 13
+                u = ctypes.windll.user32
+                k = ctypes.windll.kernel32
+                if not u.OpenClipboard(0):
+                    return {"error": "الحافظة مشغولة، جرّب تاني."}
+                try:
+                    h = u.GetClipboardData(CF_UNICODETEXT)
+                    if not h:
+                        return {"text": ""}
+                    ptr = k.GlobalLock(h)
+                    try:
+                        text = ctypes.wstring_at(ptr)
+                    finally:
+                        k.GlobalUnlock(h)
+                    return {"text": text or ""}
+                finally:
+                    u.CloseClipboard()
+            except Exception as e:
+                return {"error": "مش قادر ألزق: %s" % e}
+        return {"error": "اللصق مش متاح على النظام ده."}
 
     def play(self):
         path = self.last_out or (self.state.get("out"))

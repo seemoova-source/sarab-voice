@@ -507,12 +507,17 @@ def selftest() -> int:
     except Exception as e:
         # مش بنفشّل البناء بسببها: البرنامج بيشتغل من غير تشكيل وبيقول السبب للمستخدم
         print("mishkal WARNING", e)
-    for name, mod in (("av", "av"), ("python-docx", "docx"), ("pypdf", "pypdf"), ("striprtf", "striprtf"), ("pywebview", "webview"), ("pyperclip", "pyperclip")):
+    for name, mod, critical in (("av", "av", True), ("python-docx", "docx", True),
+                                ("pypdf", "pypdf", True), ("striprtf", "striprtf", True),
+                                ("pywebview", "webview", True), ("pyperclip", "pyperclip", False)):
         try:
             __import__(mod)
             print(name, "ok")
         except Exception as e:
-            print(name, "FAILED", e); ok = False
+            if critical:
+                print(name, "FAILED", e); ok = False
+            else:
+                print(name, "WARNING", e)
     msg = "SELFTEST " + ("PASS" if ok else "FAIL")
     print(msg)
     for d in (os.getcwd(),):
