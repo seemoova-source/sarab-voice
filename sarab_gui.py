@@ -90,6 +90,7 @@ class App(tk.Tk):
                            highlightbackground=GOLD_DIM, highlightcolor=GOLD)
         self.txt.pack(fill="both", expand=True, padx=26, pady=(4, 10))
         self.txt.tag_configure("rtl", justify="right")
+        self._wire_clipboard()
 
         row = tk.Frame(self, bg=BG)
         row.pack(fill="x", padx=26, pady=(0, 10))
@@ -98,6 +99,7 @@ class App(tk.Tk):
                        command=self._save_tk, bg=BG, fg=GOLD, selectcolor=PANEL,
                        activebackground=BG, activeforeground=GOLD,
                        font=FONT, anchor="e").pack(side="right", padx=(0, 10))
+        self._btn(row, "افتح ملف نصي", self.open_file).pack(side="right", padx=8)
         self._btn(row, "شغّل الصوت", self.play).pack(side="right", padx=8)
         self._btn(row, "احفظ باسم", self.save_as).pack(side="right")
 
@@ -115,6 +117,66 @@ class App(tk.Tk):
         self.status.pack(fill="x", padx=26)
         self.errbtn = tk.Button(self, text=RTL + "ابعتلي الخطأ على واتساب", command=self.send_error,
                                 bg=PANEL, fg=ERR, relief="flat", font=FONT, pady=8)
+
+    def _wire_clipboard(self):
+        """لصق ونسخ وقص وتحديد الكل — بالكيبورد وبكليك يمين."""
+        w = self.txt
+        for seq in ("<Control-v>", "<Control-V>", "<Shift-Insert>", "<<Paste>>"):
+            w.bind(seq, self._paste)
+        for seq in ("<Control-c>", "<Control-C>", "<Control-Insert>"):
+            w.bind(seq, self._copy)
+        w.bind("<Control-x>", self._cut)
+        w.bind("<Control-X>", self._cut)
+        for seq in ("<Control-a>", "<Control-A>"):
+            w.bind(seq, self._select_all)
+        w.bind("<Button-3>", self._menu)
+        self.menu = tk.Menu(self, tearoff=0, bg=PANEL, fg=GOLD,
+                            activebackground=GOLD_DIM, activeforeground=BG, font=FONT)
+        self.menu.add_command(label=RTL + "لصق", command=self._paste)
+        self.menu.add_command(label=RTL + "نسخ", command=self._copy)
+        self.menu.add_command(label=RTL + "قص", command=self._cut)
+        self.menu.add_separator()
+        self.menu.add_command(label=RTL + "تحديد الكل", command=self._select_all)
+
+    def _menu(self, event):
+        try:
+            self.menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            self.menu.grab_release()
+        return "break"
+
+    def _paste(self, event=None):
+        try:
+            data = self.clipboard_get()
+        except Exception:
+            return "break"
+        try:
+            self.txt.insert("insert", data)
+        except Exception:
+            pass
+        return "break"
+
+    def _copy(self, event=None):
+        try:
+            sel = self.txt.get("sel.first", "sel.last")
+        except Exception:
+            return "break"
+        self.clipboard_clear()
+        self.clipboard_append(sel)
+        return "break"
+
+    def _cut(self, event=None):
+        self._copy()
+        try:
+            self.txt.delete("sel.first", "sel.last")
+        except Exception:
+            pass
+        return "break"
+
+    def _select_all(self, event=None):
+        self.txt.tag_add("sel", "1.0", "end-1c")
+        self.txt.mark_set("insert", "end-1c")
+        return "break"
 
     def _btn(self, parent, text, cmd):
         return tk.Button(parent, text=RTL + text, command=cmd, bg=PANEL, fg=GOLD,
@@ -157,6 +219,34 @@ class App(tk.Tk):
             return
         self.txt.delete("1.0", "end")
         self.txt.insert("1.0", TashkeelClass().tashkeel(s))
+
+    def open_file(self):
+        import sarab_voice as core
+        p = filedialog.askopenfilename(title="اختار ملف نصي",
+                                       filetypes=[("ملفات نصية", "*.txt *.md *.srt *.docx"),
+                                                  ("كل الملفات", "*.*")])
+        if not p:
+            return
+        try:
+            if p.lower().endswith(".docx"):
+                msg = "ملف وورد مش مدعوم. افتحه وانسخ النص والصقه هنا."
+                messagebox.showinfo("ملف", msg)
+                return
+            data = core.read_text_file(p)
+        except Exception as e:
+            self.fail(e)
+            return
+        if not data.strip():
+            messagebox.showinfo("ملف", "الملف فاضي.")
+            return
+        if self.txt.get("1.0", "end").strip():
+            if not messagebox.askyesno("ملف", "فيه نص في الخانة. أستبدله بمحتوى الملف؟"):
+                return
+        self.txt.delete("1.0", "end")
+        self.txt.insert("1.0", data)
+        n = len(data.strip())
+        self.set_status(f"اتقرأ الملف: {n} حرف — حوالي {max(1, n // 100)} مقطع. "
+                        f"دوس «اطبع الصوت» وهيطبع الملف كله.")
 
     def play(self):
         if not self.last_wav or not os.path.exists(self.last_wav):

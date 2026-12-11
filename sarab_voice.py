@@ -9,7 +9,7 @@ MAX_TOKENS = 300          # الحد الآمن (الموديل بيرفض أك�
 MAX_CHARS = 155           # الموديل اتدرب على ١٦٦ حرف للعربي — أكتر من كده الصوت بيتقص
 CHUNK_GAP_S = 0.18        # سكتة قصيرة طبيعية بين المقاطع
 DIACRITICS = "\u064b\u064c\u064d\u064e\u064f\u0650\u0651\u0652\u0670"
-ALREADY_DIACRITIZED = 0.60  # لو النص متشكّل بنسبة أكبر من كده، مش بنعيد تشكيله
+ALREADY_DIACRITIZED = 0.0   # أي علامة تشكيل موجودة = النص بتاع المستخدم، مش بنلمسه
 
 _TASHKEEL = None
 
@@ -45,6 +45,18 @@ def _fix_mishkal_data_paths():
                 shutil.copy2(src, dst)
             except Exception:
                 pass
+
+
+def read_text_file(path):
+    """يقرا ملف نصي بأي ترميز شائع (UTF-8 أو ويندوز عربي)."""
+    for enc in ("utf-8-sig", "utf-8", "cp1256", "cp1252", "latin-1"):
+        try:
+            with open(path, encoding=enc) as f:
+                return f.read()
+        except UnicodeDecodeError:
+            continue
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read()
 
 
 def tashkeel_available():
@@ -257,15 +269,16 @@ def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True,
     gpt, spk = get_latents(model, ref_wav, verbose)
 
     tashkeel_error = None
-    will_tashkeel = bool(tashkeel) and diacritic_ratio(text) < ALREADY_DIACRITIZED
+    already = any(ch in DIACRITICS for ch in text)
+    will_tashkeel = bool(tashkeel) and not already
     # التشكيل بيزوّد حروف، فبنقص سقف الحرف قبل التقسيم عشان المقطع يفضل تحت حد الموديل بعد التشكيل
     chunks = split_text(model, text, max_chars=(100 if will_tashkeel else MAX_CHARS))
 
     # التشكيل التلقائي: بيتم على كل مقطع لوحده بعد التقسيم
     if tashkeel:
-        if diacritic_ratio(text) >= ALREADY_DIACRITIZED:
+        if already:
             if verbose:
-                print(f"النص مشكّل بالفعل ({diacritic_ratio(text):.0%}) — مش بنعيد التشكيل.", flush=True)
+                print("النص فيه تشكيل من المستخدم — مش بنلمسه.", flush=True)
         else:
             try:
                 chunks = [diacritize(c).strip() for c in chunks]
