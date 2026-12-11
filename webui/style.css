@@ -247,10 +247,11 @@ select{
 .dict{flex-direction:column;min-height:0;display:none}
 .dict.on{display:flex}
 .dict-body{padding:8px;display:flex;flex-direction:column;gap:6px;min-height:0;overflow:hidden}
+.dict-add .btn{flex:0 0 auto;width:auto;white-space:nowrap}
 .row2{display:flex;gap:6px}
 .dict-add{display:flex;gap:6px}
 .dict-add input{
-  flex:1;background:rgba(6,12,22,.8);color:var(--text);border:1px solid rgba(46,168,255,.2);
+  flex:1 1 auto;min-width:0;background:rgba(6,12,22,.8);color:var(--text);border:1px solid rgba(46,168,255,.2);
   border-radius:10px;padding:8px;font-family:inherit;font-size:12px;outline:none
 }
 .dict-add input:focus{border-color:var(--stroke-hot)}
