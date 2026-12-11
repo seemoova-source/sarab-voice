@@ -37,7 +37,7 @@ jobs:
             --collect-all mishkal --collect-all arramooz --collect-all naftawayh --collect-all qalsadi `
             --collect-all tashaphyne --collect-all libqutrub --collect-all alyahmor --collect-all asmai `
             --collect-all sylajone --collect-all mysam --collect-all pyarabic `
-            --add-data "webui;webui" --collect-all webview --collect-all av --hidden-import clr_loader `
+            --add-data "webui;webui" --add-data "lexicon.tsv.gz;." --collect-all webview --collect-all av --hidden-import clr_loader `
             --hidden-import soundfile --hidden-import numpy `
             sarab_webui.py
 

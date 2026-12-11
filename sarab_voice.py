@@ -191,10 +191,25 @@ def tashkeel_available():
         return False
 
 
+def _lexicon_diacritize(text):
+    """تشكيل من المعجم (تشكيل حقيقي من نص). بيرجّع (نص، تغطية)."""
+    try:
+        import lexicon
+        lex_text, _hits = lexicon.diacritize_words(text)
+        cov, _h, _t = lexicon.coverage(text)
+        return lex_text, cov
+    except Exception:
+        return text, 0.0
+
+
 def diacritize(text):
     """يشكّل النص تلقائيًا بمكتبة mishkal. بيرفع خطأ واضح لو المكتبة مش موجودة."""
     global _TASHKEEL
     _fix_mishkal_data_paths()
+    # ١) المعجم الأول: تشكيل حقيقي من نصوص حقيقية
+    lex_text, cov = _lexicon_diacritize(text)
+    if cov >= 0.85:
+        return _clean_spacing(lex_text)
     try:
         from mishkal.tashkeel import TashkeelClass
     except Exception as e:
@@ -212,7 +227,22 @@ def diacritize(text):
             out.append(part)
         else:
             out.append(_TASHKEEL.tashkeel(part))
-    return _clean_spacing("".join(out))
+    result = _clean_spacing("".join(out))
+    # ٢) المعجم بيكسب في الكلمات اللي يعرفها
+    if cov > 0:
+        try:
+            import lexicon
+            words = re.findall(r"[\u0621-\u064a\u064b-\u0652\u0670]{2,}", result)
+            lex_words = re.findall(r"[\u0621-\u064a\u064b-\u0652\u0670]{2,}", lex_text)
+            if len(words) == len(lex_words):
+                for i, w in enumerate(lex_words):
+                    if any(ch in DIACRITICS for ch in w):
+                        words[i] = w
+                it = iter(words)
+                result = re.sub(r"[\u0621-\u064a\u064b-\u0652\u0670]{2,}", lambda m: next(it), result)
+        except Exception:
+            pass
+    return result
 
 
 def _clean_spacing(s):
