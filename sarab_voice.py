@@ -202,14 +202,32 @@ def _lexicon_diacritize(text):
         return text, 0.0
 
 
-def diacritize(text):
-    """يشكّل النص تلقائيًا بمكتبة mishkal. بيرفع خطأ واضح لو المكتبة مش موجودة."""
+def _protect(text, keep):
+    """بيحط علامات مؤقتة مكان كلمات المستخدم عشان التشكيل مايلمسهاش."""
+    marks = {}
+    out = text
+    for i, w in enumerate([k for k in (keep or []) if k and k in text]):
+        ph = "QQ%dQQ" % i
+        marks[ph] = w
+        out = out.replace(w, ph)
+    return out, marks
+
+
+def _restore(text, marks):
+    for ph, w in marks.items():
+        text = text.replace(ph, w)
+    return text
+
+
+def diacritize(text, keep=None):
+    """يشكّل النص تلقائيًا. كلمات المستخدم (keep) مبتتلمسش خالص."""
     global _TASHKEEL
     _fix_mishkal_data_paths()
+    text, _marks = _protect(text, keep)
     # ١) المعجم الأول: تشكيل حقيقي من نصوص حقيقية
     lex_text, cov = _lexicon_diacritize(text)
     if cov >= 0.85:
-        return _clean_spacing(lex_text)
+        return _restore(_clean_spacing(lex_text), _marks)
     try:
         from mishkal.tashkeel import TashkeelClass
     except Exception as e:
@@ -242,7 +260,7 @@ def diacritize(text):
                 result = re.sub(r"[\u0621-\u064a\u064b-\u0652\u0670]{2,}", lambda m: next(it), result)
         except Exception:
             pass
-    return result
+    return _restore(result, _marks)
 
 
 def _clean_spacing(s):
@@ -410,7 +428,7 @@ def save_wav(path: str, samples):
 
 def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True,
              progress=None, on_chunk=None, tashkeel=True,
-             temperature=0.7, gap_s=None, max_chars=None):
+             temperature=0.7, gap_s=None, max_chars=None, keep_words=None):
     """يولّد الصوت على مقاطع (الموديل بيرفض أكتر من ~٤٠٠ توكن) ويلزقهم في ملف واحد."""
     import numpy as np
 
@@ -437,7 +455,7 @@ def generate(text: str, ref_wav: str, out_path: str, model=None, verbose=True,
                 print("النص فيه تشكيل من المستخدم — مش بنلمسه.", flush=True)
         else:
             try:
-                chunks = [diacritize(c).strip() for c in chunks]
+                chunks = [diacritize(c, keep=keep_words).strip() for c in chunks]
             except Exception as e:
                 tashkeel_error = "التشكيل التلقائي فشل: " + str(e)
                 if verbose:

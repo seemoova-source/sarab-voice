@@ -204,7 +204,8 @@ class Api:
                                 on_chunk=on_chunk, tashkeel=bool(opts.get("tashkeel", True)),
                                 temperature=float(opts.get("temp", 0.7)),
                                 gap_s=float(opts.get("gap", 0.18)),
-                                max_chars=int(opts.get("chunk", 155)))
+                                max_chars=int(opts.get("chunk", 155)),
+                                keep_words=self.cfg.get("words") or [])
             self.last_out = out
             msg = "مقطع %d من %d" % (res.get("chunks", 1), res.get("chunks", 1))
             self._set(stage=4, pct=100, done=True, out=out, audio_s=res["audio_s"],
