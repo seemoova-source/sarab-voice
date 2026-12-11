@@ -111,6 +111,7 @@ class Api:
             "refPeaks": ref,
             "model_ready": _fake() or core.model_ready(),
             "settings": self.cfg.get("settings") or {},
+            "words": self.cfg.get("words") or [],
             "text": self.cfg.get("last_text") or "",
             "title": APP_TITLE,
         }
@@ -238,6 +239,43 @@ class Api:
     def status(self):
         with self._lock:
             return dict(self.state)
+
+    # ---------- المعجم والتدقيق ----------
+    def check_text(self, text):
+        try:
+            import lexicon
+            words = self.cfg.get("words") or []
+            res = lexicon.check(text, custom=words)
+            return {"issues": res, "known": lexicon.size(),
+                    "coverage": round(lexicon.coverage(text)[0], 3)}
+        except Exception as e:
+            return {"error": "التدقيق مش متاح: %s" % e}
+
+    def add_word(self, word):
+        w = (word or "").strip()
+        if not w:
+            return {"error": "الكلمة فاضية."}
+        words = self.cfg.get("words") or []
+        if w not in words:
+            words.append(w)
+            self.cfg["words"] = words
+            _save_cfg(self.cfg)
+        return {"words": words}
+
+    def remove_word(self, word):
+        words = [w for w in (self.cfg.get("words") or []) if w != word]
+        self.cfg["words"] = words
+        _save_cfg(self.cfg)
+        return {"words": words}
+
+    def get_dict(self):
+        return {"words": self.cfg.get("words") or []}
+
+    def apply_suggestion(self, text, word, suggestion):
+        """بيستبدل كلمة في النص بالاقتراح (مرة واحدة)."""
+        if not text or not word:
+            return {"text": text}
+        return {"text": text.replace(word, suggestion, 1)}
 
     # ---------- الحافظة (نسخ ولصق) ----------
     def copy_text(self, text):

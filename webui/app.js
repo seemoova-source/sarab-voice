@@ -76,7 +76,7 @@ function bindKnob(id, key, min, max, step, valId, fmt) {
 }
 
 function persist() {
-  try { api() && api().save_settings({ temp: S.temp, gap: S.gap, chunk: S.chunk, tashkeel: S.tashkeel, fmt: S.fmt }); } catch (e) {}
+  try { api() && api().save_settings({ temp: S.temp, gap: S.gap, chunk: S.chunk, tashkeel: S.tashkeel, fmt: S.fmt, spell: !!S.spell, dictOn: !!S.dictOn }); } catch (e) {}
 }
 
 /* ---------- toast ---------- */
@@ -285,6 +285,67 @@ $("fmtMp3").onclick = () => pickFmt("mp3");
 $("selVoice").onchange = (e) => selectVoice(e.target.value);
 window.addEventListener("resize", redrawAll);
 
+/* ---------- التبويبات والمعجم ---------- */
+function showTab(name) {
+  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
+  document.querySelectorAll("[data-panel]").forEach((p) => {
+    const isDict = p.dataset.panel === "dict";
+    if (isDict) { p.classList.toggle("on", name === "dict"); p.style.display = (name === "dict") ? "flex" : "none"; }
+    else { p.style.display = (p.dataset.panel === name) ? "" : "none"; }
+  });
+  if (name === "dict") loadDict();
+  setTimeout(redrawAll, 60);
+}
+document.querySelectorAll(".tab").forEach((b) => b.onclick = () => showTab(b.dataset.tab));
+
+function pill(id, key) {
+  const el = $(id);
+  const sync = () => el.classList.toggle("on", !!S[key]);
+  el.onclick = () => { S[key] = !S[key]; sync(); persist(); };
+  sync();
+}
+function loadDict() {
+  api().get_dict().then((r) => {
+    const list = $("wordList");
+    const words = (r && r.words) || [];
+    list.innerHTML = words.length ? "" : '<span style="font-size:10px;color:var(--muted)">لسه مفيش كلمات.</span>';
+    words.forEach((w) => {
+      const el = document.createElement("span");
+      el.className = "wtag"; el.textContent = w + " ✕";
+      el.onclick = async () => { await api().remove_word(w); loadDict(); };
+      list.appendChild(el);
+    });
+  });
+}
+async function addWord() {
+  const v = $("dictInput").value.trim();
+  if (!v) return;
+  await api().add_word(v);
+  $("dictInput").value = ""; loadDict();
+}
+async function checkText() {
+  const box = $("issues");
+  box.innerHTML = '<span style="color:var(--muted)">بيدقّق…</span>';
+  const r = await api().check_text($("txt").value || "");
+  if (r.error) { box.innerHTML = `<div class="issue"><b>${r.error}</b></div>`; return; }
+  const cov = Math.round((r.coverage || 0) * 100);
+  if (!r.issues.length) { box.innerHTML = `<div style="color:var(--good);font-size:11px">مفيش كلمات مشكوك فيها. تغطية المعجم ${cov}%.</div>`; return; }
+  box.innerHTML = `<div style="font-size:10px;color:var(--muted)">تغطية المعجم ${cov}% — ${r.issues.length} كلمة</div>`;
+  r.issues.forEach((it) => {
+    const d = document.createElement("div");
+    d.className = "issue";
+    d.innerHTML = `<b>${it.word}</b>` + (it.suggestions || []).map((s) => `<span class="sug" data-s="${s}" data-w="${it.word}">${s}</span>`).join("");
+    box.appendChild(d);
+  });
+  box.querySelectorAll(".sug").forEach((s) => s.onclick = async () => {
+    const r2 = await api().apply_suggestion($("txt").value, s.dataset.w, s.dataset.s);
+    if (r2 && r2.text) { $("txt").value = r2.text; updateCounter(); checkText(); }
+  });
+}
+$("btnAddWord").onclick = addWord;
+$("dictInput").addEventListener("keydown", (e) => { if (e.key === "Enter") addWord(); });
+$("btnCheck").onclick = checkText;
+
 /* ---------- boot ---------- */
 async function boot() {
   let init = {};
@@ -309,6 +370,10 @@ async function boot() {
   setKnob("knobGap", "valGap", S.gap, 0, 0.5, (v) => v.toFixed(2));
   setKnob("knobChunk", "valChunk", S.chunk, 60, 155, (v) => String(Math.round(v)));
   toggleTashkeelInit();
+  pill("tgTashkeel", "tashkeel");
+  pill("tgSpell", "spell");
+  pill("tgDict", "dictOn");
+  showTab("text");
   pickFmt(S.fmt);
   updateCounter();
   setPct(0);

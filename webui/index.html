@@ -17,6 +17,12 @@
         <span>استنساخ صوتك على جهازك — بدون إنترنت وبدون رفع أي ملف</span>
       </div>
     </div>
+    <div class="tabs" id="tabs">
+      <button class="tab on" data-tab="text">النص</button>
+      <button class="tab" data-tab="dict">المعجم</button>
+      <button class="tab" data-tab="settings">الإعدادات</button>
+      <button class="tab" data-tab="export">التصدير</button>
+    </div>
     <div class="chip" id="chipModel">بيتحقق من الموديل…</div>
   </div>
 
@@ -58,7 +64,7 @@
 
   <!-- الشمال -->
   <section class="side">
-    <div class="panel tts">
+    <div class="panel tts" data-panel="text">
       <div class="p-head"><span>النص إلى كلام</span><span class="dot"></span></div>
       <div class="body">
         <textarea id="txt" placeholder="اكتب أو الصق النص هنا… (لو فيه تشكيل منك، البرنامج مش هيلمسه)"></textarea>
@@ -71,7 +77,7 @@
       </div>
     </div>
 
-    <div class="panel settings">
+    <div class="panel settings" data-panel="settings">
       <div class="p-head"><span>إعدادات الصوت</span><span class="dot"></span></div>
       <div class="knobs">
         <div class="knob"><div class="ring" id="knobTemp"><div class="val" id="valTemp">0.70</div></div><div class="cap">الحرارة</div></div>
@@ -84,7 +90,7 @@
       </div>
     </div>
 
-    <div class="panel export">
+    <div class="panel export" data-panel="export">
       <div class="p-head" style="margin:-12px -12px 0"><span>تصدير</span><span class="dot"></span></div>
       <div class="exp-row">
         <div class="ring-big" id="ringExp"><div class="v" id="valExp">0%</div></div>
@@ -97,6 +103,26 @@
       <button class="btn" id="btnExport">صدّر الملف</button>
     </div>
   </section>
+
+  <div class="panel dict" data-panel="dict" style="grid-area:side;display:none">
+    <div class="p-head"><span>المعجم والتدقيق</span><span class="dot"></span></div>
+    <div class="dict-body">
+      <div class="row2">
+        <button class="pill on" id="tgTashkeel">التشكيل</button>
+        <button class="pill on" id="tgSpell">التدقيق</button>
+        <button class="pill on" id="tgDict">المعجم الخاص</button>
+      </div>
+      <div class="dict-add">
+        <input id="dictInput" placeholder="أضف كلمة أو اسم (مثال: سراب، لُجين)">
+        <button class="btn" id="btnAddWord" style="width:auto;padding:8px 14px">أضف</button>
+      </div>
+      <div class="p-head" style="padding:6px 2px;border:none">كلماتي</div>
+      <div id="wordList" class="wordlist"></div>
+      <div class="p-head" style="padding:6px 2px;border:none">تدقيق النص</div>
+      <button class="btn" id="btnCheck">دقّق النص الحالي</button>
+      <div id="issues" class="issues"></div>
+    </div>
+  </div>
 
   <div class="badges">
     <div class="badge"><div class="bi">🛡</div><div><div class="bt">١٠٠٪ محلي</div><div class="bs">كل الحساب على جهازك</div></div></div>

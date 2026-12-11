@@ -228,3 +228,37 @@ select{
   .track canvas{height:36px}
   .track.out canvas{height:32px}
 }
+
+/* ---------- التبويبات ---------- */
+.tabs{display:flex;gap:6px;margin-inline-start:auto;margin-inline-end:14px}
+.tab{
+  background:rgba(10,20,34,.7);border:1px solid rgba(46,168,255,.2);color:#9db6d4;
+  border-radius:999px;padding:6px 14px;font-family:inherit;font-size:11px;font-weight:700;
+  cursor:pointer;transition:.18s;
+}
+.tab:hover{border-color:rgba(46,168,255,.5);color:#d7ecff}
+.tab.on{background:linear-gradient(180deg,#2ea8ff,#1876d1);color:#03121f;border-color:transparent;
+  box-shadow:0 0 18px rgba(46,168,255,.4)}
+.pill{
+  flex:1;background:rgba(10,20,34,.7);border:1px solid rgba(46,168,255,.2);color:#7f9dbf;
+  border-radius:999px;padding:6px 8px;font-family:inherit;font-size:10px;font-weight:700;cursor:pointer
+}
+.pill.on{background:rgba(46,168,255,.18);border-color:rgba(46,168,255,.6);color:#cfe8ff;box-shadow:0 0 14px rgba(46,168,255,.2)}
+.dict{flex-direction:column;min-height:0;display:none}
+.dict.on{display:flex}
+.dict-body{padding:8px;display:flex;flex-direction:column;gap:6px;min-height:0;overflow:hidden}
+.row2{display:flex;gap:6px}
+.dict-add{display:flex;gap:6px}
+.dict-add input{
+  flex:1;background:rgba(6,12,22,.8);color:var(--text);border:1px solid rgba(46,168,255,.2);
+  border-radius:10px;padding:8px;font-family:inherit;font-size:12px;outline:none
+}
+.dict-add input:focus{border-color:var(--stroke-hot)}
+.wordlist{flex:0 1 auto;max-height:110px;overflow:auto;display:flex;flex-wrap:wrap;gap:5px;padding:2px}
+.wtag{background:rgba(46,168,255,.12);border:1px solid rgba(46,168,255,.3);border-radius:999px;
+  padding:3px 9px;font-size:10px;color:#cfe8ff;cursor:pointer}
+.wtag:hover{border-color:#ff6b6b;color:#ffb3b3}
+.issues{flex:1;overflow:auto;display:flex;flex-direction:column;gap:5px;font-size:11px}
+.issue{background:rgba(255,120,120,.08);border:1px solid rgba(255,120,120,.25);border-radius:8px;padding:5px 8px}
+.issue b{color:#ffb3b3}
+.issue .sug{color:#5fc2ff;cursor:pointer;margin-inline-start:6px;text-decoration:underline}
