@@ -386,9 +386,38 @@ def _fatal(msg):
             pass
 
 
+def selftest():
+    """اختبار كامل: المحرك + ملفات الواجهة + المعجم."""
+    import tempfile
+    ok = core.selftest() == 0
+    idx = WEB / "index.html"
+    css = WEB / "style.css"
+    jsf = WEB / "app.js"
+    for f in (idx, css, jsf):
+        good = f.exists() and f.stat().st_size > 200
+        print("webui file", f.name, "ok" if good else "MISSING")
+        ok = ok and good
+    try:
+        import lexicon
+        n = lexicon.size()
+        print("lexicon entries", n)
+        ok = ok and n > 1000
+    except Exception as e:
+        print("lexicon FAILED", e)
+        ok = False
+    msg = "SELFTEST " + ("PASS" if ok else "FAIL")
+    print(msg)
+    for d in (os.getcwd(), tempfile.gettempdir()):
+        try:
+            pathlib.Path(d, "sarab_selftest.txt").write_text(msg, encoding="utf-8")
+        except Exception:
+            pass
+    return 0 if ok else 1
+
+
 def main():
     if "--selftest" in sys.argv:
-        sys.exit(core.selftest())
+        sys.exit(selftest())
     api = Api()
     win = webview.create_window(
         APP_TITLE, str(WEB / "index.html"), js_api=api,
