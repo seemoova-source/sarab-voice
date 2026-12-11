@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """سَراب — توليد صوت عربي بصوتك على جهازك (بدون كارت شاشة)."""
-import argparse, json, os, re, sys, time, wave, pathlib
+import argparse, hashlib, json, os, re, sys, time, wave, pathlib
 
 APP = "Sarab"
 MODEL_REPO = "KickItLikeShika/NileTTS-XTTS"
@@ -47,6 +47,76 @@ def _fix_mishkal_data_paths():
                 pass
 
 
+AUDIO_EXTS = (".wav", ".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".flac", ".wma",
+              ".amr", ".aiff", ".aif", ".caf", ".mp4", ".webm", ".3gp", ".mka", ".m4b",
+              ".au", ".wv", ".ape", ".mp2", ".mpga", ".ra", ".voc", ".gsm", ".ac3", ".dts")
+
+
+def _write_wav_int16(path, samples):
+    import numpy as np
+    x = np.clip(np.asarray(samples, dtype="float32") / 32768.0, -1.0, 1.0)
+    save_wav(path, x)
+
+
+def prepare_reference(path):
+    """يقبل أي صيغة صوت ويحوّلها wav 24k مونو جوه مجلد البرنامج. الناتج بيتخزن مؤقتًا."""
+    p = pathlib.Path(path)
+    if not p.exists():
+        raise ValueError("ملف العيّنة مش موجود: %s" % path)
+    try:
+        st = p.stat()
+        key = hashlib.md5(("%s|%d|%d" % (p.resolve(), st.st_size, st.st_mtime_ns)).encode()).hexdigest()[:16]
+    except Exception:
+        key = hashlib.md5(str(p).encode()).hexdigest()[:16]
+    out = app_dir() / "ref" / (key + ".wav")
+    if out.exists() and out.stat().st_size > 44:
+        return str(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    last = None
+    # ١) PyAV — بيفك أي صيغة (aac, wma, amr, opus, m4a …)
+    try:
+        import av
+        import numpy as np
+        with av.open(str(p)) as c:
+            stream = next((s for s in c.streams if s.type == "audio"), None)
+            if stream is None:
+                raise ValueError("الملف مش فيه صوت")
+            res = av.AudioResampler(format="s16", layout="mono", rate=SAMPLE_RATE)
+            parts = []
+            for frame in c.decode(stream):
+                for f in res.resample(frame):
+                    parts.append(f.to_ndarray().reshape(-1))
+            for f in res.resample(None):
+                parts.append(f.to_ndarray().reshape(-1))
+        if not parts:
+            raise ValueError("الملف فاضي")
+        _write_wav_int16(str(out), np.concatenate(parts))
+        return str(out)
+    except Exception as e:
+        last = e
+
+    # ٢) soundfile — بديل لو PyAV مش موجود
+    try:
+        import numpy as np
+        import soundfile as sf
+        data, sr = sf.read(str(p), always_2d=False)
+        if getattr(data, "ndim", 1) > 1:
+            data = data.mean(axis=1)
+        if len(data) == 0:
+            raise ValueError("الملف فاضي")
+        if sr != SAMPLE_RATE:
+            t = np.linspace(0, len(data) / sr, num=int(len(data) * SAMPLE_RATE / sr), endpoint=False)
+            data = np.interp(t, np.linspace(0, len(data) / sr, num=len(data), endpoint=False), data)
+        save_wav(str(out), np.asarray(data, dtype="float32"))
+        return str(out)
+    except Exception as e:
+        last = e
+
+    raise RuntimeError("مش قادر أقرا الصيغة دي (%s). جرّب تحوّلها لـwav. التفاصيل: %s"
+                       % (p.suffix or "بدون امتداد", last))
+
+
 def read_text_file(path):
     """يقرا ملف نصي بأي ترميز شائع (UTF-8 أو ويندوز عربي)."""
     for enc in ("utf-8-sig", "utf-8", "cp1256", "cp1252", "latin-1"):
@@ -57,6 +127,60 @@ def read_text_file(path):
             continue
     with open(path, encoding="utf-8", errors="replace") as f:
         return f.read()
+
+
+DOC_EXTS = (".txt", ".md", ".markdown", ".srt", ".vtt", ".csv", ".json", ".log",
+            ".docx", ".pdf", ".rtf", ".html", ".htm", ".odt", ".doc")
+
+
+def read_document(path):
+    """يقرا أي ملف مكتوب وي رجّع النص: txt, md, srt, docx, pdf, rtf, html, odt."""
+    p = pathlib.Path(path)
+    if not p.exists():
+        raise ValueError("الملف مش موجود: %s" % path)
+    ext = p.suffix.lower()
+    if ext in (".docx",):
+        import docx
+        d = docx.Document(str(p))
+        parts = [par.text for par in d.paragraphs]
+        for tbl in d.tables:
+            for row in tbl.rows:
+                parts.append(" | ".join(c.text.strip() for c in row.cells))
+        return "\n".join(x for x in parts if x.strip())
+    if ext == ".pdf":
+        import pypdf
+        r = pypdf.PdfReader(str(p))
+        return "\n".join((pg.extract_text() or "") for pg in r.pages)
+    if ext == ".rtf":
+        from striprtf.striprtf import rtf_to_text
+        return rtf_to_text(read_text_file(str(p)))
+    if ext in (".html", ".htm"):
+        import html
+        from html.parser import HTMLParser
+
+        class P(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.out = []
+
+            def handle_data(self, d):
+                if d.strip():
+                    self.out.append(d)
+
+        par = P()
+        par.feed(read_text_file(str(p)))
+        return html.unescape("\n".join(par.out))
+    if ext == ".odt":
+        import zipfile
+        import xml.etree.ElementTree as ET
+        with zipfile.ZipFile(str(p)) as z:
+            xml = z.read("content.xml").decode("utf-8", "replace")
+        root = ET.fromstring(xml)
+        texts = [el.text for el in root.iter() if el.tag.endswith("}p") and el.text]
+        return "\n".join(texts)
+    if ext == ".doc":
+        raise RuntimeError("صيغة .doc القديمة مش مدعومة. احفظ الملف .docx أو .txt.")
+    return read_text_file(str(p))
 
 
 def tashkeel_available():

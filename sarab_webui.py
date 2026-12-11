@@ -101,7 +101,10 @@ class Api:
         voices = self._voices()
         if not cur and voices:
             cur = voices[0]["path"]
-        ref = peaks_of(cur) if cur else None
+        try:
+            ref = peaks_of(core.prepare_reference(cur)) if cur else None
+        except Exception:
+            ref = peaks_of(cur) if cur else None
         return {
             "voices": voices,
             "current": cur,
@@ -120,29 +123,37 @@ class Api:
     def select_voice(self, path):
         if not path:
             return {"peaks": []}
+        try:
+            ready = core.prepare_reference(path)
+        except Exception as e:
+            return {"peaks": [], "error": str(e)}
         self.cfg["current"] = path
         _save_cfg(self.cfg)
-        return {"peaks": peaks_of(path)}
+        return {"peaks": peaks_of(ready)}
 
     def add_voice(self):
         res = self.window.create_file_dialog(
             webview.OPEN_DIALOG, allow_multiple=False,
-            file_types=("ملفات صوت (*.wav;*.mp3;*.m4a;*.ogg;*.flac)", "كل الملفات (*.*)"))
-        if not res:
-            return {"cancelled": True}
-        path = res[0] if isinstance(res, (list, tuple)) else res
-        voices = self._store_voice(path)
-        return {"voices": voices, "current": path, "peaks": peaks_of(path)}
-
-    def open_text_file(self):
-        res = self.window.create_file_dialog(
-            webview.OPEN_DIALOG, allow_multiple=False,
-            file_types=("ملفات نصية (*.txt;*.md;*.srt)", "كل الملفات (*.*)"))
+            file_types=("كل ملفات الصوت (*.wav;*.mp3;*.m4a;*.aac;*.ogg;*.oga;*.opus;*.flac;*.wma;*.amr;*.aiff;*.aif;*.caf;*.mp4;*.m4a;*.webm;*.3gp;*.mka;*.mp2;*.ac3;*.au;*.wv)", "كل الملفات (*.*)"))
         if not res:
             return {"cancelled": True}
         path = res[0] if isinstance(res, (list, tuple)) else res
         try:
-            return {"text": core.read_text_file(path), "path": path}
+            ready = core.prepare_reference(path)
+        except Exception as e:
+            return {"error": str(e)}
+        voices = self._store_voice(path)
+        return {"voices": voices, "current": path, "peaks": peaks_of(ready)}
+
+    def open_text_file(self):
+        res = self.window.create_file_dialog(
+            webview.OPEN_DIALOG, allow_multiple=False,
+            file_types=("كل الملفات المكتوبة (*.txt;*.md;*.srt;*.docx;*.pdf;*.rtf;*.html;*.odt;*.csv)", "كل الملفات (*.*)"))
+        if not res:
+            return {"cancelled": True}
+        path = res[0] if isinstance(res, (list, tuple)) else res
+        try:
+            return {"text": core.read_document(path), "path": path}
         except Exception as e:
             return {"error": "مش قادر أقرا الملف: %s" % e}
 
@@ -155,6 +166,10 @@ class Api:
             return {"ok": False, "error": "النص فاضي."}
         if not ref or not os.path.exists(ref):
             return {"ok": False, "error": "اختار ملف عيّنة صوتك الأول."}
+        try:
+            ref = core.prepare_reference(ref)
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
         self.cfg["last_text"] = text
         _save_cfg(self.cfg)
         with self._lock:
