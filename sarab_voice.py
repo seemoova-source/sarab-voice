@@ -334,7 +334,7 @@ def selftest() -> int:
         out = diacritize("كتاب جديد")
         if not any(ch in DIACRITICS for ch in out):
             raise RuntimeError("التشكيل رجع نص من غير علامات")
-        print("mishkal ok:", out.strip())
+        print("mishkal ok, marks=%d" % sum(1 for ch in out if ch in DIACRITICS))
     except Exception as e:
         # مش بنفشّل البناء بسببها: البرنامج بيشتغل من غير تشكيل وبيقول السبب للمستخدم
         print("mishkal WARNING", e)

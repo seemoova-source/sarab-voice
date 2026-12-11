@@ -4,6 +4,23 @@ import json, os, pathlib, subprocess, sys, threading, time, traceback, webbrowse
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
+class _NullOut:
+    """في نسخة الويندوز اللي من غير نافذة سودة، stdout بيكون None — أي print جوه أي مكتبة كان هيكسر البرنامج."""
+    def write(self, *_a, **_k):
+        return 0
+
+    def flush(self):
+        return None
+
+    def isatty(self):
+        return False
+
+
+if sys.stdout is None:
+    sys.stdout = _NullOut()
+if sys.stderr is None:
+    sys.stderr = _NullOut()
+
 BG = "#0a0a0a"
 PANEL = "#121212"
 GOLD = "#d4af37"
