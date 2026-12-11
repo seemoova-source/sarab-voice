@@ -331,9 +331,10 @@ def selftest() -> int:
     except Exception as e:
         print("deps FAILED", e); ok = False
     try:
-        from mishkal.tashkeel import TashkeelClass
-        TashkeelClass().tashkeel("كتاب")
-        print("mishkal ok")
+        out = diacritize("كتاب جديد")
+        if not any(ch in DIACRITICS for ch in out):
+            raise RuntimeError("التشكيل رجع نص من غير علامات")
+        print("mishkal ok:", out.strip())
     except Exception as e:
         # مش بنفشّل البناء بسببها: البرنامج بيشتغل من غير تشكيل وبيقول السبب للمستخدم
         print("mishkal WARNING", e)
